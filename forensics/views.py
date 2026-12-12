@@ -2214,7 +2214,7 @@ def attribution_pagination_payload(action_groups: list[dict], filters: dict) -> 
             limit,
             offset,
             returned,
-            total > offset + limit or getattr(action_groups, "truncated", False),
+            total > offset + limit,
         )
     payload["scan_truncated"] = getattr(action_groups, "truncated", False)
     payload["scan_limit"] = settings.GOGGLES_MAX_ACTION_EVENTS_PER_REQUEST

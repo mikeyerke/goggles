@@ -79,7 +79,9 @@ from .views import (
     GROUP_EXPORT_SCHEMA_VERSION,
     GROUP_PROJECTION_API_DEFAULT_LIMIT,
     RAW_TEXT_PREVIEW_CHARS,
+    ActionGroupCollection,
     action_groups_for_api,
+    attribution_pagination_payload,
     audit_bytes_from_request,
     client_ip,
     default_action_filters,
@@ -3902,9 +3904,28 @@ class HumanActionGroupingTests(TestCase):
             response = self.client.get(reverse("api-group-actions", kwargs={"slug": group.slug}))
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()["pagination"]["scan_truncated"])
-        self.assertEqual(response.json()["pagination"]["scan_limit"], 1)
+        pagination = response.json()["pagination"]
+        self.assertTrue(pagination["scan_truncated"])
+        self.assertEqual(pagination["scan_limit"], 1)
+        for key in ("user_actions", "system_attribution", "other_attribution"):
+            self.assertFalse(pagination[key]["has_more"])
+            self.assertIsNone(pagination[key]["next_offset"])
         self.assertEqual(heavy_bulk_selects(captured.captured_queries), [])
+
+    def test_truncated_scan_only_advances_kinds_with_remaining_rows(self):
+        groups = ActionGroupCollection(
+            [{"attribution_kind": "user"}, {"attribution_kind": "user"}], truncated=True
+        )
+        first = attribution_pagination_payload(groups, {"limit": 1, "offset": 0})
+        self.assertTrue(first["user_actions"]["has_more"])
+        self.assertEqual(first["user_actions"]["next_offset"], 1)
+        self.assertIsNone(first["system_attribution"]["next_offset"])
+
+        for offset in (1, 2):
+            page = attribution_pagination_payload(groups, {"limit": 1, "offset": offset})
+            self.assertTrue(page["scan_truncated"])
+            self.assertFalse(page["user_actions"]["has_more"])
+            self.assertIsNone(page["user_actions"]["next_offset"])
 
     def test_action_api_skips_kind_name_echoed_as_action(self):
         ingest_body(
